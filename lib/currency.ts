@@ -9,6 +9,12 @@ type CurrencyApiResponse = {
   usd: CurrencyRates;
 };
 
+// currency-api first; the second URL returns the same shape and is only tried if the first fails
+const USD_RATES_URLS = [
+  "https://currency-api.pages.dev/v1/currencies/usd.json",
+  "https://allratestoday.com/api/compat/currency-api/latest/v1/currencies/usd.json",
+];
+
 // singleton currency rates object
 let todayCurrencyRatesUsd: CurrencyApiResponse | undefined = undefined;
 let isFetching = false;
@@ -35,16 +41,23 @@ const ensureRatesLoaded = async () => {
   isFetching = true;
   fetchPromise = (async () => {
     try {
-      const response = await fetch(
-        "https://currency-api.pages.dev/v1/currencies/usd.json",
-        {
-          next: {
-            revalidate: 86400, // 24 hours in seconds
-          },
+      for (const url of USD_RATES_URLS) {
+        try {
+          const response = await fetch(url, {
+            next: {
+              revalidate: 86400, // 24 hours in seconds
+            },
+          });
+          if (!response.ok) continue;
+          const data = await response.json();
+          if (data?.usd) {
+            todayCurrencyRatesUsd = data;
+            break;
+          }
+        } catch {
+          // try the next source
         }
-      );
-      const data = await response.json();
-      todayCurrencyRatesUsd = data;
+      }
     } finally {
       isFetching = false;
       fetchPromise = undefined;
